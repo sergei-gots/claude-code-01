@@ -1,0 +1,32 @@
+{
+  "name": "expense-tracker",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace=@expense-tracker/api & npm run dev --workspace=@expense-tracker/web",
+    "dev:web": "npm run dev --workspace=@expense-tracker/web",
+    "dev:api": "npm run dev --workspace=@expense-tracker/api",
+    "build": "npm run build --workspaces --if-present",
+    "db:up": "docker compose up -d",
+    "db:down": "docker compose down",
+    "db:generate": "npm run generate --workspace=@expense-tracker/database",
+    "db:migrate": "npm run migrate --workspace=@expense-tracker/database",
+    "db:studio": "npm run studio --workspace=@expense-tracker/database",
+    "lint": "npm run lint --workspaces --if-present",
+    "lint:fix": "npm run lint:fix --workspaces --if-present",
+    "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,md}\"",
+    "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,json,md}\""
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.17.0",
+    "eslint": "^9.17.0",
+    "eslint-config-prettier": "^9.1.0",
+    "globals": "^15.14.0",
+    "prettier": "^3.3.3",
+    "typescript-eslint": "^8.19.0"
+  }
+}
