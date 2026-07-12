@@ -178,6 +178,17 @@ component, since the installed registry has no password-input block.
 If this project's auth model changes (e.g. to httpOnly cookies), update `shared/lib/api.ts` and
 `entities/session` together — they're the only places that know how the token is stored and attached.
 
+## Commit conventions
+
+Commit messages follow **Conventional Commits**: `<type>[optional scope]: <description>`.
+
+- Common types: `feat`, `fix`, `chore`, `docs`, `refactor`, `test`, `style`, `perf`, `ci`, `build`.
+- Description is short, imperative mood, no trailing period (e.g. `feat: add transactions module`, not
+  `feat: added the transactions module.`).
+- Scope is optional but useful for this monorepo, e.g. `feat(api): ...`, `feat(web): ...`,
+  `fix(transactions): ...`.
+- Default branch is `main`.
+
 ## Additional
 
 I use English output and English-written CLAUDE.md.
