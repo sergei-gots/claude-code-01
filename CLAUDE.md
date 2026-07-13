@@ -189,6 +189,19 @@ Commit messages follow **Conventional Commits**: `<type>[optional scope]: <descr
   `fix(transactions): ...`.
 - Default branch is `main`.
 
+## Branching (GitHub Flow)
+
+New feature work follows **GitHub Flow**:
+
+- `main` is always deployable; all work happens on short-lived branches created from `main`.
+- Branch naming: `<type>/<short-description>`, using the same `type` values as commits
+  (`feat`, `fix`, `chore`, `docs`, `refactor`, `test`, `style`, `perf`, `ci`, `build`), e.g.
+  `feat/main-page`, `fix/transactions-summary-route-order`.
+- Commit to the branch, push early and often, and open a PR against `main` when ready for review/feedback
+  — PRs don't have to wait until the work is finished.
+- Merge to `main` only after review/CI passes; prefer squash or rebase merges to keep history linear.
+- Delete the branch after it's merged.
+
 ## Additional
 
 I use English output and English-written CLAUDE.md.
