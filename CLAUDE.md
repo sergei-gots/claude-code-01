@@ -201,6 +201,9 @@ New feature work follows **GitHub Flow**:
   — PRs don't have to wait until the work is finished.
 - Merge to `main` only after review/CI passes; prefer squash or rebase merges to keep history linear.
 - Delete the branch after it's merged.
+- After any PR is merged to `main`, update local `main` (`git checkout main && git pull`) and **rebase** every
+  other active feature branch onto it (`git checkout <branch> && git rebase main`) before continuing work on
+  that branch — don't let feature branches drift from `main`.
 
 ## Additional
 
