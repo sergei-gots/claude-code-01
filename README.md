@@ -44,9 +44,11 @@ lsof -i :3001
 
 ```
 
-- Web: http://localhost:3000
+- Web: http://localhost:3000 (редиректит на `/dashboard`, если пользователь залогинен, иначе на `/login`)
 - Страница логина: http://localhost:3000/login
 - Страница регистрации: http://localhost:3000/register
+- Дашборд (после логина): http://localhost:3000/dashboard
+- Профиль пользователя: http://localhost:3000/profile
 - API: http://localhost:3001/api
 - Swagger UI: http://localhost:3001/api/docs
 
@@ -61,6 +63,8 @@ lsof -i :3001
 | `POST`   | `/auth/login`        | Логин по email/паролю, возвращает `{ accessToken, user }`    |
 | `POST`   | `/auth/logout` 🔒    | Логаут                                                       |
 | `GET`    | `/auth/me` 🔒        | Текущий пользователь из JWT                                  |
+| `PATCH`  | `/users/me` 🔒       | Обновить имя/email (требует `currentPassword`; 409 при занятом email) |
+| `PATCH`  | `/users/me/password` 🔒 | Сменить пароль (`currentPassword`, `newPassword`, `confirmNewPassword`) |
 | `GET`    | `/categories` 🔒     | Список категорий текущего пользователя                       |
 | `POST`   | `/categories` 🔒     | Создать категорию                                            |
 | `GET`    | `/categories/:id` 🔒 | Получить категорию по id                                     |
@@ -68,7 +72,7 @@ lsof -i :3001
 | `DELETE` | `/categories/:id` 🔒 | Удалить категорию (409, если есть транзакции)                |
 | `GET`    | `/expenses`          | Список расходов                                              |
 | `POST`   | `/transactions` 🔒     | Создать транзакцию                                                        |
-| `GET`    | `/transactions` 🔒     | Список транзакций (фильтры: `dateFrom`, `dateTo`, `type`, `categoryId`)   |
+| `GET`    | `/transactions` 🔒     | Список транзакций с пагинацией (`page`, `size`, по умолчанию 1/10) и фильтрами (`dateFrom`, `dateTo`, `type`, `categoryId`); ответ — `{ data, meta: { page, size, total, totalPages } }` |
 | `GET`    | `/transactions/summary` 🔒 | Сводка за месяц (обязательные `month`, `year`)                       |
 | `GET`    | `/transactions/:id` 🔒 | Получить транзакцию по id                                                 |
 | `PATCH`  | `/transactions/:id` 🔒 | Обновить транзакцию                                                       |
@@ -95,4 +99,6 @@ lsof -i :3001
 
 - CRUD расходов на фронтенде и бэкенде
 - Фронтенд для транзакций (список, фильтры, форма создания/редактирования, сводка за месяц)
-- Защищённые страницы фронтенда, использующие JWT из `localStorage`
+- Фронтенд для категорий
+- Фильтры и сортировка в списке транзакций на дашборде (сейчас только пагинация)
+- Email verification при смене email (сейчас email меняется сразу, без подтверждения)
