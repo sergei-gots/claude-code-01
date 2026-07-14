@@ -27,3 +27,46 @@ export async function postJson<TResponse>(path: string, body: unknown): Promise<
 
   return res.json() as Promise<TResponse>;
 }
+
+export async function getJson<TResponse>(path: string, token?: string | null): Promise<TResponse> {
+  const res = await fetch(`${API_URL}${path}`, {
+    method: 'GET',
+    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    cache: 'no-store',
+  });
+
+  if (!res.ok) {
+    const message = await res
+      .json()
+      .then((data: { message?: string }) => data.message)
+      .catch(() => undefined);
+    throw new ApiError(message ?? 'Something went wrong. Please try again.', res.status);
+  }
+
+  return res.json() as Promise<TResponse>;
+}
+
+export async function patchJson<TResponse>(
+  path: string,
+  body: unknown,
+  token?: string | null,
+): Promise<TResponse> {
+  const res = await fetch(`${API_URL}${path}`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify(body),
+  });
+
+  if (!res.ok) {
+    const message = await res
+      .json()
+      .then((data: { message?: string }) => data.message)
+      .catch(() => undefined);
+    throw new ApiError(message ?? 'Something went wrong. Please try again.', res.status);
+  }
+
+  return res.json() as Promise<TResponse>;
+}
