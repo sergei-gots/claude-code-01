@@ -7,13 +7,15 @@ export interface TransactionFilters {
   dateTo?: string;
   type?: TransactionType;
   categoryId?: string;
+  page: number;
+  size: number;
 }
 
 @Injectable()
 export class TransactionsRepository {
   constructor(private readonly prisma: PrismaService) {}
 
-  findAllByUser(userId: string, filters: TransactionFilters) {
+  async findAllByUser(userId: string, filters: TransactionFilters) {
     const where: Prisma.TransactionWhereInput = {
       userId,
       type: filters.type,
@@ -24,11 +26,18 @@ export class TransactionsRepository {
       },
     };
 
-    return this.prisma.transaction.findMany({
-      where,
-      include: { category: true },
-      orderBy: { date: 'desc' },
-    });
+    const [data, total] = await this.prisma.$transaction([
+      this.prisma.transaction.findMany({
+        where,
+        include: { category: true },
+        orderBy: [{ date: 'desc' }, { createdAt: 'desc' }],
+        skip: (filters.page - 1) * filters.size,
+        take: filters.size,
+      }),
+      this.prisma.transaction.count({ where }),
+    ]);
+
+    return { data, total };
   }
 
   findByIdForUser(id: string, userId: string) {

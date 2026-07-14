@@ -6,12 +6,27 @@ import { GetTransactionsQuery } from '../get-transactions.query';
 export class GetTransactionsHandler implements IQueryHandler<GetTransactionsQuery> {
   constructor(private readonly transactionsRepository: TransactionsRepository) {}
 
-  execute(query: GetTransactionsQuery) {
-    return this.transactionsRepository.findAllByUser(query.userId, {
+  async execute(query: GetTransactionsQuery) {
+    const page = query.page ?? 1;
+    const size = query.size ?? 10;
+
+    const { data, total } = await this.transactionsRepository.findAllByUser(query.userId, {
       dateFrom: query.dateFrom,
       dateTo: query.dateTo,
       type: query.type,
       categoryId: query.categoryId,
+      page,
+      size,
     });
+
+    return {
+      data,
+      meta: {
+        page,
+        size,
+        total,
+        totalPages: Math.ceil(total / size),
+      },
+    };
   }
 }
