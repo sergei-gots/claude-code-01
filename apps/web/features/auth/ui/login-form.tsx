@@ -28,7 +28,7 @@ export function LoginForm() {
     try {
       const { accessToken } = await login(values);
       setToken(accessToken);
-      router.push('/');
+      router.push('/dashboard');
     } catch (error) {
       setFormError(error instanceof ApiError ? error.message : 'Something went wrong. Please try again.');
     }

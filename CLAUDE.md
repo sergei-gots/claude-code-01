@@ -86,6 +86,12 @@ There is currently no test suite configured in any workspace.
   coerced to numbers via the global `ValidationPipe`'s `transform: true` + `@Type(() => Number)` in
   `TransactionSummaryDto`) aggregates via two Prisma `groupBy` calls (`by: ['type']` and
   `by: ['categoryId', 'type']`) and returns `{ month, year, totalIncome, totalExpense, balance, byCategory }`.
+- **`GET /transactions` is paginated** via `page`/`size` query params on `ListTransactionsDto` (both
+  optional, default `page=1`/`size=10`, `size` capped at 100, coerced with `@Type(() => Number)` same
+  as `TransactionSummaryDto`). `TransactionsRepository.findAllByUser` runs `findMany` (`skip`/`take`,
+  `orderBy: [{ date: 'desc' }, { createdAt: 'desc' }]`) and `count` together via `prisma.$transaction`.
+  The response is an envelope — `{ data, meta: { page, size, total, totalPages } }` — not a bare array,
+  assembled in `GetTransactionsHandler`.
 - **Swagger/OpenAPI** is wired in `apps/api/src/main.ts` via `@nestjs/swagger`'s `DocumentBuilder` +
   `SwaggerModule.setup('api/docs', ...)`, giving a UI at `http://localhost:3001/api/docs` with Bearer-auth
   support (`.addBearerAuth()`). The Swagger CLI plugin is enabled in `apps/api/nest-cli.json`
@@ -99,8 +105,7 @@ There is currently no test suite configured in any workspace.
   uses its own `apps/web/.env.local` for `NEXT_PUBLIC_API_URL` (must be prefixed `NEXT_PUBLIC_` to reach the browser).
 - **Postgres runs on host port 5439**, not the default 5432 — deliberately, to avoid clashing with a
   Postgres instance already running locally. `DATABASE_URL` and `docker-compose.yml` must stay in sync on this.
-- **Web fetches from the API at request time** (`apps/web/app/page.tsx`, `cache: 'no-store'`), not through
-  Prisma directly — the frontend has no direct DB access in the current setup.
+- **The frontend has no direct DB access** — it only ever talks to the API, never to Prisma directly.
 - **Authentication is JWT-based** (`apps/api/src/auth/`). `AuthModule` signs tokens via `@nestjs/jwt`
   (secret `JWT_SECRET`, `expiresIn` `JWT_EXPIRES_IN`); `JwtStrategy` (`passport-jwt`) validates the payload
   `{ sub, email }` and puts `request.user = { userId, email, name }`. Guard protected routes with
@@ -111,6 +116,28 @@ There is currently no test suite configured in any workspace.
   before persisting, then dispatches `CreateUserCommand` (`apps/api/src/users/commands/`); the handler
   checks `UsersRepository.findByEmail` and throws `ConflictException` on a duplicate email. Register
   returns the same `{ accessToken, user }` shape as login via the shared `buildAuthResponse` helper.
+- **Email is case-insensitive by normalization, not by schema.** `email` is a plain unique `String`
+  column (case-sensitive at the Postgres level) — uniqueness/matching being case-insensitive is
+  enforced entirely by lowercasing on input: `RegisterDto`, `LoginDto`, and `UpdateProfileDto` all
+  apply `@Transform(({ value }) => value.trim().toLowerCase())` on `email` (runs during
+  `ValidationPipe`'s `transform: true` step, before `@IsEmail()` validates). Every write and lookup
+  therefore only ever sees lowercase email, so `findByEmail`/uniqueness checks are consistent. A
+  one-off migration (`normalize_email_lowercase`) lowercased pre-existing rows once this was added;
+  if this normalization is ever removed, existing rows would need re-normalizing again. Since there's
+  no DB-level `citext`/functional-index enforcement, any write path that bypasses these three DTOs
+  (e.g. a script writing directly via Prisma) would not get this guarantee.
+- **`apps/api/src/users/users.controller.ts`** adds self-service profile management on top of the
+  `users` module scaffolded for auth: `PATCH /users/me` (`UpdateProfileDto` — optional `name`/`email`,
+  mandatory `currentPassword`) and `PATCH /users/me/password` (`ChangePasswordDto` — `currentPassword`,
+  `newPassword`, `confirmNewPassword`). Both are `CommandHandler`s (`UpdateProfileHandler`,
+  `ChangePasswordHandler`) that re-verify `currentPassword` with `bcrypt.compare` against
+  `UsersRepository.findById` before writing anything — mirroring the check already done in
+  `AuthService.validateUser`, duplicated here rather than shared since each lives in its own CQRS
+  handler. `UpdateProfileHandler` throws `409 ConflictException` if the new email collides with another
+  user's (`findByEmail`), same pattern as category name uniqueness. `ChangePasswordHandler` throws
+  `400 BadRequestException` on `newPassword`/`confirmNewPassword` mismatch before touching the DB, then
+  rehashes with the same `SALT_ROUNDS = 10` as registration. `UsersRepository.update` is a plain partial
+  `prisma.user.update`.
 - **Linting**: `eslint.config.base.mjs` at the root is the shared flat ESLint config (typescript-eslint +
   eslint-config-prettier); each workspace's `eslint.config.mjs` extends it. `apps/web` additionally layers
   `next/core-web-vitals` via `FlatCompat` since Next.js doesn't yet ship a native flat-config preset.
@@ -123,9 +150,13 @@ alongside the Next.js `app/` router (no `src/` directory):
 ```
 apps/web/
   app/                 # Next.js App Router — routing only, plays the FSD app/pages role
-  widgets/             # composite UI blocks made of features/entities (none yet)
-  features/            # user-facing actions, e.g. features/auth (login form, login schema/api)
-  entities/            # domain concepts, e.g. entities/session (JWT token storage)
+  widgets/             # composite UI blocks made of features/entities: widgets/dashboard,
+                       #   widgets/profile, widgets/sidebar — each self-contained, composed
+                       #   side-by-side at the app/ layer, never importing one another
+  features/            # user-facing actions, e.g. features/auth (login form, login schema/api),
+                       #   features/profile (update-profile / change-password forms)
+  entities/            # domain concepts, e.g. entities/session (JWT token storage + the
+                       #   useRequireAuth guard hook), entities/user, entities/transaction
   shared/
     ui/                # shadcn/ui components (button, input, label, card, ...)
     lib/                # cn() helper, API client (shared/lib/api.ts)
@@ -153,7 +184,8 @@ Registration (`app/register/page.tsx`, `features/auth/ui/register-form.tsx`) mir
 same `Card`/`Label`/`Input` composition, `react-hook-form` + `zod` (`register-schema.ts`, which adds a
 `confirmPassword` field validated with `.refine()` and stripped before the request in
 `features/auth/api/register.ts` since the API DTO doesn't accept it), same `postJson`/`setToken` flow,
-posting to `/auth/register` and redirecting home on success. The login and register pages cross-link
+posting to `/auth/register`. On success, login redirects to `/dashboard` and register redirects to
+`/login` (the user logs in explicitly after creating an account). The login and register pages cross-link
 via plain `next/link` (`Don't have an account? Register` / `Already have an account? Sign in`).
 The register form also requires a `shared/ui/checkbox.tsx` (`@base-ui/react` checkbox, added via
 `npx shadcn@latest add checkbox`) agreement checkbox (`agreeToTerms: z.boolean().refine(...)` in
@@ -164,6 +196,63 @@ to the form with react-hook-form's `Controller`, not `register()`. Both password
 register) use `shared/ui/password-input.tsx`, a thin wrapper around `Input` that adds a
 show/hide toggle (`lucide-react` `Eye`/`EyeOff`) — a hand-rolled addition, not a shadcn-generated
 component, since the installed registry has no password-input block.
+
+**Route protection**: since the auth token only lives in `localStorage` (invisible to server
+components / `middleware.ts` — there is no `middleware.ts` in this project), every protected page
+uses the shared `useRequireAuth()` hook (`entities/session/lib/use-require-auth.ts`, exported from
+`entities/session`): on mount it reads `getToken()` and does a client-side `router.replace('/login')`
+when there's no token; otherwise it returns `{ token, handleUnauthorized }`. `handleUnauthorized()`
+clears the token and redirects to `/login` — every authenticated fetch (in `widgets/dashboard`,
+`widgets/profile`, `widgets/sidebar`) calls it when a request comes back `401` (e.g. an expired JWT),
+instead of rendering the raw "Unauthorized" API error. The root route (`app/page.tsx`) is a client
+component that redirects on mount: `/dashboard` if `getToken()` is set, `/login` otherwise — it no
+longer renders the old expenses scaffold.
+
+**`widgets/sidebar`** is a fully self-contained widget (no props): it calls `useRequireAuth()` and
+`entities/user#getCurrentUser` itself to render `ui/user-profile.tsx` (name + email card) and
+`ui/nav-menu.tsx` (vertical links — `/dashboard`, `/transactions`, `/categories` — the latter two
+still placeholders — and `/profile`), composed by `ui/sidebar.tsx` and exported as `<Sidebar />`.
+It's deliberately self-fetching rather than accepting a `user` prop so that **no widget imports
+another widget** (FSD forbids same-layer/sideways imports — `widgets/dashboard` and `widgets/profile`
+used to import `widgets/sidebar` directly, which was a layering violation). Instead, `<Sidebar />` and
+the page's own widget (`<Dashboard />` / `<ProfilePage />`) are composed side-by-side one layer up, in
+`app/dashboard/page.tsx` and `app/profile/page.tsx` — the `flex-col md:flex-row` wrapper and
+`max-w-6xl` container live there, not inside the widgets. One consequence: since `Sidebar` fetches
+independently, editing your name on the profile page no longer live-updates the sidebar card in the
+same view (it's correct again after the next navigation/refetch) — an accepted trade-off for keeping
+widgets decoupled.
+
+**Dashboard** (`app/dashboard/page.tsx` → `<Sidebar /><Dashboard />`) is the page shown after login
+(`widgets/dashboard/ui/dashboard.tsx`). Once `useRequireAuth()` yields a token it fetches, in
+parallel, `GET /transactions/summary` for the current calendar month
+(`entities/transaction#getTransactionsSummary`) and the current page of `GET /transactions`
+(`entities/transaction#getTransactions`, `page`/`size` query params, see the pagination envelope
+above) — it no longer fetches `GET /auth/me` itself since `Sidebar` (rendered alongside it by the
+page) does that independently now. The widget itself renders only the `<main>` content: the
+`Expense Tracker Dashboard` title, `ui/summary-cards.tsx` (Income/Expense/Balance cards driven by the
+summary fetch above), and a `Recent transactions` card wrapping `ui/transaction-list.tsx` +
+`ui/pagination.tsx` (Prev/Next, disabled at the first/last page). `shared/lib/api.ts#getJson` is the
+authenticated-GET counterpart to `postJson` — it takes an optional token and sets
+`Authorization: Bearer <token>`, added specifically so `entities/user` and `entities/transaction`
+could call the API from the browser.
+
+**Profile page** (`app/profile/page.tsx` → `<Sidebar /><ProfilePage />`) lets the authenticated user
+view/edit their name and email and change their password, linked from the sidebar's "Profile" nav
+item. `widgets/profile/ui/profile-page.tsx` renders only its own `<main>` content (the page composes
+`<Sidebar />` alongside it, same as the dashboard) and fetches `GET /auth/me` itself — this fetch is
+still needed here (unlike Dashboard's) because the form requires the current name/email to pre-fill.
+`features/profile` holds the two forms: `ui/update-profile-form.tsx` (pre-filled with the current
+user, requires `currentPassword` to confirm, calls `PATCH /users/me` via
+`features/profile/api/update-profile.ts`) and `ui/change-password-form.tsx`
+(`currentPassword`/`newPassword`/`confirmNewPassword`, zod `.refine()`-checked client-side same as
+register's confirm-password field, calls `PATCH /users/me/password`). Both surface backend errors
+(401 wrong password, 409 duplicate email) via the same `ApiError`-catching pattern as `features/auth`.
+`shared/lib/api.ts#patchJson` is the authenticated-PATCH counterpart added for these two calls. On the
+backend, `UpdateProfileHandler` checks email uniqueness with `findByEmail` before writing, then also
+catches Prisma `P2002` around the `update` itself (same `try/catch` pattern as
+`delete-category.handler.ts`'s `P2003` handling) — the pre-check alone leaves a race window between
+two concurrent requests picking the same new email, and only the `P2002` catch turns the loser into a
+`409 ConflictException` instead of an unhandled `500`.
 
 **Token storage is `localStorage`** — a deliberate, discussed choice, not the only option:
 

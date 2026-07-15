@@ -34,7 +34,7 @@ export function RegisterForm() {
     try {
       const { accessToken } = await registerUser(values);
       setToken(accessToken);
-      router.push('/');
+      router.push('/login');
     } catch (error) {
       setFormError(error instanceof ApiError ? error.message : 'Something went wrong. Please try again.');
     }

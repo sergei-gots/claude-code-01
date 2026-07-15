@@ -16,4 +16,8 @@ export class UsersRepository {
   create(data: { name: string; email: string; passwordHash: string }) {
     return this.prisma.user.create({ data });
   }
+
+  update(id: string, data: { name?: string; email?: string; passwordHash?: string }) {
+    return this.prisma.user.update({ where: { id }, data });
+  }
 }
