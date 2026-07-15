@@ -1,4 +1,4 @@
-import type { Transaction } from '@/entities/transaction';
+import type { Transaction } from '../model/types';
 
 export function TransactionList({ transactions }: { transactions: Transaction[] }) {
   if (transactions.length === 0) {

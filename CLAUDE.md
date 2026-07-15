@@ -151,12 +151,16 @@ alongside the Next.js `app/` router (no `src/` directory):
 apps/web/
   app/                 # Next.js App Router — routing only, plays the FSD app/pages role
   widgets/             # composite UI blocks made of features/entities: widgets/dashboard,
-                       #   widgets/profile, widgets/sidebar — each self-contained, composed
-                       #   side-by-side at the app/ layer, never importing one another
+                       #   widgets/profile, widgets/sidebar, widgets/transactions,
+                       #   widgets/categories — each self-contained, composed side-by-side
+                       #   at the app/ layer, never importing one another
   features/            # user-facing actions, e.g. features/auth (login form, login schema/api),
-                       #   features/profile (update-profile / change-password forms)
+                       #   features/profile (update-profile / change-password forms),
+                       #   features/transactions (create-transaction form),
+                       #   features/categories (create/edit category form)
   entities/            # domain concepts, e.g. entities/session (JWT token storage + the
                        #   useRequireAuth guard hook), entities/user, entities/transaction
+                       #   (also owns the shared TransactionList UI), entities/category
   shared/
     ui/                # shadcn/ui components (button, input, label, card, ...)
     lib/                # cn() helper, API client (shared/lib/api.ts)
@@ -210,8 +214,8 @@ longer renders the old expenses scaffold.
 
 **`widgets/sidebar`** is a fully self-contained widget (no props): it calls `useRequireAuth()` and
 `entities/user#getCurrentUser` itself to render `ui/user-profile.tsx` (name + email card) and
-`ui/nav-menu.tsx` (vertical links — `/dashboard`, `/transactions`, `/categories` — the latter two
-still placeholders — and `/profile`), composed by `ui/sidebar.tsx` and exported as `<Sidebar />`.
+`ui/nav-menu.tsx` (vertical links to `/dashboard`, `/transactions`, `/categories`, `/profile`),
+composed by `ui/sidebar.tsx` and exported as `<Sidebar />`.
 It's deliberately self-fetching rather than accepting a `user` prop so that **no widget imports
 another widget** (FSD forbids same-layer/sideways imports — `widgets/dashboard` and `widgets/profile`
 used to import `widgets/sidebar` directly, which was a layering violation). Instead, `<Sidebar />` and
@@ -229,12 +233,63 @@ parallel, `GET /transactions/summary` for the current calendar month
 (`entities/transaction#getTransactions`, `page`/`size` query params, see the pagination envelope
 above) — it no longer fetches `GET /auth/me` itself since `Sidebar` (rendered alongside it by the
 page) does that independently now. The widget itself renders only the `<main>` content: the
-`Expense Tracker Dashboard` title, `ui/summary-cards.tsx` (Income/Expense/Balance cards driven by the
-summary fetch above), and a `Recent transactions` card wrapping `ui/transaction-list.tsx` +
-`ui/pagination.tsx` (Prev/Next, disabled at the first/last page). `shared/lib/api.ts#getJson` is the
+`Expense Tracker Dashboard` title, an "Add Transaction" button (`<Button>` linking to
+`/transactions/new`), `ui/summary-cards.tsx` (Income/Expense/Balance cards driven by the summary
+fetch above), and a `Recent transactions` card wrapping `entities/transaction#TransactionList` +
+`shared/ui/pagination.tsx#Pagination` (Prev/Next, disabled at the first/last page) — both are shared
+with `widgets/transactions` (see below), which is why they live in `entities/transaction/ui/` and
+`shared/ui/` rather than inside `widgets/dashboard`: a pure-presentational list/pagination component
+can't be made self-fetching the way `Sidebar` was, so keeping it widget-local would have forced either
+a widget-to-widget import or state lifted into `app/`. `shared/lib/api.ts#getJson` is the
 authenticated-GET counterpart to `postJson` — it takes an optional token and sets
 `Authorization: Bearer <token>`, added specifically so `entities/user` and `entities/transaction`
 could call the API from the browser.
+
+**Transactions page** (`app/transactions/page.tsx` → `<Sidebar /><TransactionsPage />`,
+`widgets/transactions/ui/transactions-page.tsx`) is the paginated, unfiltered list of all
+transactions — same `GET /transactions` call, same `TransactionList`/`Pagination` components, same
+`date desc` default order as the dashboard's preview, just without the summary cards and without the
+10-row cap (`page`/`size` still defaults to 10 per page, but every page is reachable via Prev/Next).
+It has its own "Add Transaction" button next to the title, alongside the dashboard's.
+
+**Add Transaction** (`app/transactions/new/page.tsx` → `<Sidebar /><NewTransactionPage />`) hosts
+`features/transactions/ui/create-transaction-form.tsx`: amount/type/date/category/description, where
+`type` and `categoryId` are native `<select>` elements (`shared/ui/select.tsx`, a thin styled wrapper
+— there's no shadcn Select installed) populated from `entities/category#getCategories`. If the user
+has no categories yet, the form shows a message linking to `/categories/new` instead of an empty
+select. **Important gotcha**: `<input type="date">` yields a bare `YYYY-MM-DD` string, which passes
+the backend's `@IsDateString()` (permissive ISO-8601) but is **rejected by Prisma** ("premature end of
+input, Expected ISO-8601 DateTime") since the DB column is a full `DateTime`. The form's `onSubmit`
+converts it with `new Date(values.date).toISOString()` before calling
+`entities/transaction#createTransaction` (`POST /transactions`) — any new date-accepting form must do
+the same.
+
+**Categories page** (`app/categories/page.tsx` → `<Sidebar /><CategoriesPage />`,
+`widgets/categories/ui/categories-page.tsx`) lists all categories (`entities/category#getCategories`)
+as clickable rows — clicking one sets it as the single `selectedId` in local state (no bulk-select,
+no per-row action icons); the "Edit selected"/"Remove selected" toolbar buttons are disabled until a
+row is selected. "Edit selected" navigates to `/categories/:id/edit`; "Remove selected" calls
+`window.confirm(...)` (a plain native confirm, not a styled dialog — no shadcn Dialog is installed and
+this is the only place one would be needed) before calling
+`entities/category#deleteCategory` (`DELETE /categories/:id`), and surfaces the backend's
+`409 Category has existing transactions and cannot be deleted` inline rather than letting it look like
+a silent failure. **Add Category** (`/categories/new`) and **Edit Category**
+(`/categories/:id/edit`, which first fetches the category via `entities/category#getCategoryById`)
+both host the same `features/categories/ui/category-form.tsx` — a single component for both create
+and edit, keyed on whether an optional `category` prop is passed (edit calls
+`PATCH /categories/:id`, create calls `POST /categories`). The color field is a native
+`<input type="color">` (always produces a valid `#rrggbb` value, matching the backend's
+`@IsHexColor()`); `icon` is a free-text `Input` since there's no icon-picker component or enum —
+it's stored and round-tripped as an arbitrary string (e.g. `"cart"`, `"🛒"`), not rendered as an
+actual icon anywhere yet.
+
+**`@base-ui/react` `Button` + `render` gotcha**: to make a `Button` navigate via `next/link`'s
+`<Link>` instead of submitting/acting as a `<button>`, use `render={<Link href="..." />}` (base-ui's
+polymorphic-rendering prop — **not** `asChild`, which is a Radix-ism this library doesn't have). When
+the replacement element isn't a native `<button>` (an `<a>`, in this case), also pass
+`nativeButton={false}` — otherwise base-ui logs a console error about broken button semantics (seen
+on the "Add Transaction"/"Add Category"/"Edit selected" links in `widgets/dashboard`,
+`widgets/transactions`, `widgets/categories`).
 
 **Profile page** (`app/profile/page.tsx` → `<Sidebar /><ProfilePage />`) lets the authenticated user
 view/edit their name and email and change their password, linked from the sidebar's "Profile" nav

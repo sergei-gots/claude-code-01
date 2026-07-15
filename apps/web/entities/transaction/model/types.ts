@@ -1,11 +1,6 @@
-export type TransactionType = 'INCOME' | 'EXPENSE';
+import type { Category } from '@/entities/category';
 
-export type Category = {
-  id: string;
-  name: string;
-  color: string;
-  icon: string;
-};
+export type TransactionType = 'INCOME' | 'EXPENSE';
 
 export type Transaction = {
   id: string;
@@ -35,4 +30,12 @@ export type TransactionsSummary = {
   totalIncome: string;
   totalExpense: string;
   balance: string;
+};
+
+export type CreateTransactionInput = {
+  amount: number;
+  type: TransactionType;
+  date: string;
+  categoryId: string;
+  description?: string;
 };

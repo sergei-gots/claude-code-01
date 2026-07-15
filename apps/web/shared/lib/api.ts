@@ -10,10 +10,17 @@ export class ApiError extends Error {
   }
 }
 
-export async function postJson<TResponse>(path: string, body: unknown): Promise<TResponse> {
+export async function postJson<TResponse>(
+  path: string,
+  body: unknown,
+  token?: string | null,
+): Promise<TResponse> {
   const res = await fetch(`${API_URL}${path}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
     body: JSON.stringify(body),
   });
 
@@ -69,4 +76,19 @@ export async function patchJson<TResponse>(
   }
 
   return res.json() as Promise<TResponse>;
+}
+
+export async function deleteRequest(path: string, token?: string | null): Promise<void> {
+  const res = await fetch(`${API_URL}${path}`, {
+    method: 'DELETE',
+    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+  });
+
+  if (!res.ok) {
+    const message = await res
+      .json()
+      .then((data: { message?: string }) => data.message)
+      .catch(() => undefined);
+    throw new ApiError(message ?? 'Something went wrong. Please try again.', res.status);
+  }
 }
