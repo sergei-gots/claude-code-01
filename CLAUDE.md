@@ -343,8 +343,14 @@ New feature work follows **GitHub Flow**:
   `feat/main-page`, `fix/transactions-summary-route-order`.
 - Commit to the branch, push early and often, and open a PR against `main` when ready for review/feedback
   — PRs don't have to wait until the work is finished.
+- After pushing a branch, if it doesn't yet have an open PR, use `gh pr create` to open one against
+  `main` (don't wait to be asked separately) — but still confirm before pushing itself, since that's
+  a shared-state action.
+- PR descriptions include a `## Test Plan` section — a checklist of how the change was (or should be)
+  verified (build/lint, manual E2E steps, edge cases checked), not just a `## Summary`.
 - Merge to `main` only after review/CI passes; prefer squash or rebase merges to keep history linear.
-- Delete the branch after it's merged.
+- Delete the branch after it's merged — both locally (`git branch -d <branch>`) and on the remote
+  (`git push origin --delete <branch>`), since GitHub does not auto-delete merged branches here.
 - After any PR is merged to `main`, update local `main` (`git checkout main && git pull`) and **rebase** every
   other active feature branch onto it (`git checkout <branch> && git rebase main`) before continuing work on
   that branch — don't let feature branches drift from `main`.
