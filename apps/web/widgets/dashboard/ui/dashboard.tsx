@@ -1,19 +1,21 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 
 import { useRequireAuth } from '@/entities/session';
 import {
   getTransactions,
   getTransactionsSummary,
+  TransactionList,
   type Transaction,
   type TransactionsSummary,
 } from '@/entities/transaction';
 import { ApiError } from '@/shared/lib/api';
+import { Button } from '@/shared/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/shared/ui/card';
+import { Pagination } from '@/shared/ui/pagination';
 import { SummaryCards } from './summary-cards';
-import { TransactionList } from './transaction-list';
-import { Pagination } from './pagination';
 
 const PAGE_SIZE = 10;
 
@@ -73,7 +75,12 @@ export function Dashboard() {
 
   return (
     <main className="flex flex-1 flex-col gap-6">
-      <h1 className="text-2xl font-semibold">Expense Tracker Dashboard</h1>
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-semibold">Expense Tracker Dashboard</h1>
+        <Button nativeButton={false} render={<Link href="/transactions/new" />}>
+          Add Transaction
+        </Button>
+      </div>
 
       {summary && <SummaryCards summary={summary} />}
 

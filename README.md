@@ -48,6 +48,8 @@ lsof -i :3001
 - Страница логина: http://localhost:3000/login
 - Страница регистрации: http://localhost:3000/register
 - Дашборд (после логина): http://localhost:3000/dashboard
+- Транзакции: http://localhost:3000/transactions (добавить — http://localhost:3000/transactions/new)
+- Категории: http://localhost:3000/categories (добавить — http://localhost:3000/categories/new)
 - Профиль пользователя: http://localhost:3000/profile
 - API: http://localhost:3001/api
 - Swagger UI: http://localhost:3001/api/docs
@@ -98,7 +100,6 @@ lsof -i :3001
 ## Дальнейшие шаги
 
 - CRUD расходов на фронтенде и бэкенде
-- Фронтенд для транзакций (список, фильтры, форма создания/редактирования, сводка за месяц)
-- Фронтенд для категорий
-- Фильтры и сортировка в списке транзакций на дашборде (сейчас только пагинация)
+- Редактирование/удаление транзакций на фронтенде (сейчас только создание)
+- Фильтры в списке транзакций на фронтенде (бэкенд их уже поддерживает: `dateFrom`, `dateTo`, `type`, `categoryId`)
 - Email verification при смене email (сейчас email меняется сразу, без подтверждения)
